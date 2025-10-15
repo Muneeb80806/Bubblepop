@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Gesture Bubble Pop Game</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .title {
+            font-size: clamp(1.8rem, 5vw, 3rem);
+            font-weight: bold;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: rgba(255,255,255,0.9);
+            font-size: clamp(0.9rem, 2.5vw, 1.1rem);
+            padding: 0 10px;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            padding: 0 10px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 15px 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            flex: 1;
+            min-width: 100px;
+            max-width: 150px;
+        }
+
+        .stat-label {
+            font-size: clamp(0.75rem, 2vw, 0.9rem);
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: clamp(1.5rem, 4vw, 2rem);
+            font-weight: bold;
+            color: #333;
+        }
+
+        .game-container {
+            position: relative;
+            background: rgba(255,255,255,0.95);
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            margin: 0 10px;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 500px;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            touch-action: none;
+        }
+
+        #videoElement {
+            display: none;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            padding: 20px;
+        }
+
+        .overlay-content {
+            background: white;
+            padding: clamp(20px, 5vw, 40px);
+            border-radius: 20px;
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .overlay-content h2 {
+            font-size: clamp(1.5rem, 4vw, 2rem);
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .overlay-content p {
+            color: #666;
+            margin-bottom: 10px;
+            font-size: clamp(1rem, 2.5vw, 1.1rem);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: clamp(12px, 3vw, 15px) clamp(30px, 6vw, 40px);
+            font-size: clamp(1rem, 2.5vw, 1.2rem);
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .btn:hover, .btn:active {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 20px rgba(0,0,0,0.4);
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .instructions {
+            text-align: left;
+            margin: 20px 0;
+            padding: 0 20px;
+        }
+
+        .instructions li {
+            margin-bottom: 10px;
+            padding-left: 10px;
+            font-size: clamp(0.9rem, 2vw, 1rem);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .bubble {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            box-shadow: inset 0 0 20px rgba(255,255,255,0.5);
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .particle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .finger-cursor {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border: 4px solid #667eea;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.8);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 20px rgba(102, 126, 234, 0.6);
+            z-index: 5;
+        }
+
+        .tips {
+            background: white;
+            border-radius: 15px;
+            padding: clamp(15px, 4vw, 25px);
+            margin: 20px 10px 10px 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .tips h3 {
+            margin-bottom: 15px;
+            color: #333;
+            font-size: clamp(1rem, 2.5vw, 1.2rem);
+        }
+
+        .tips ul {
+            list-style: none;
+            color: #666;
+        }
+
+        .tips li {
+            margin-bottom: 8px;
+            padding-left: 25px;
+            position: relative;
+            font-size: clamp(0.85rem, 2vw, 1rem);
+        }
+
+        .tips li:before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .mode-toggle {
+            background: rgba(255,255,255,0.2);
+            border: 2px solid rgba(255,255,255,0.5);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 50px;
+            font-size: clamp(0.85rem, 2vw, 1rem);
+            margin: 10px auto 20px;
+            display: block;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .mode-toggle:hover, .mode-toggle:active {
+            background: rgba(255,255,255,0.3);
+            transform: scale(1.05);
+        }
+
+        /* Mobile-specific styles */
+        @media (max-width: 768px) {
+            body {
+                padding: 5px;
+            }
+
+            #gameCanvas {
+                height: 400px;
+            }
+            
+            .stat-card {
+                padding: 12px 15px;
+                min-width: 90px;
+            }
+
+            .stats {
+                gap: 8px;
+            }
+
+            .game-container {
+                margin: 0 5px;
+            }
+
+            .tips {
+                margin: 15px 5px 5px 5px;
+            }
+
+            .overlay-content {
+                padding: 20px 15px;
+            }
+        }
+
+        /* Very small mobile devices */
+        @media (max-width: 480px) {
+            #gameCanvas {
+                height: 350px;
+            }
+
+            .header {
+                margin-bottom: 15px;
+            }
+
+            .stats {
+                margin-bottom: 15px;
+            }
+
+            .stat-card {
+                padding: 10px 12px;
+            }
+        }
+
+        /* Landscape mode on mobile */
+        @media (max-height: 600px) and (orientation: landscape) {
+            #gameCanvas {
+                height: 300px;
+            }
+
+            .header {
+                margin-bottom: 10px;
+            }
+
+            .stats {
+                margin-bottom: 10px;
+            }
+
+            .tips {
+                margin-top: 10px;
+            }
+        }
+
+        /* Touch device improvements */
+        @media (hover: none) and (pointer: coarse) {
+            .btn {
+                padding: 15px 35px;
+                min-height: 50px;
+            }
+
+            .overlay-content {
+                padding: 25px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 class="title">🫧 AI Gesture Bubble Pop</h1>
+            <p class="subtitle">👆 Point your finger to pop bubbles!</p>
+            <button class="mode-toggle" id="modeToggle" onclick="toggleMode()">
+                Switch to Touch Mode
+            </button>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-label">Score</div>
+                <div class="stat-value" id="scoreValue">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Time</div>
+                <div class="stat-value" id="timeValue">60s</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Status</div>
+                <div class="stat-value" id="handStatus" style="font-size: 1.2rem;">❌</div>
+            </div>
+        </div>
+
+        <div class="game-container">
+            <canvas id="gameCanvas"></canvas>
+            <video id="videoElement" autoplay playsinline muted></video>
+            
+            <!-- Instructions Overlay -->
+            <div id="instructionsOverlay" class="overlay">
+                <div class="overlay-content">
+                    <h2>📖 How to Play</h2>
+                    <ul class="instructions">
+                        <li>👆 <strong>Gesture Mode:</strong> Point your index finger at bubbles</li>
+                        <li>👉 <strong>Touch Mode:</strong> Tap bubbles with your finger (mobile)</li>
+                        <li>🎯 Pop as many bubbles as you can in 60 seconds</li>
+                        <li>📷 Good lighting helps gesture tracking!</li>
+                    </ul>
+                    <button class="btn" onclick="closeInstructions()">Got it! Let's Play</button>
+                </div>
+            </div>
+
+            <!-- Loading Overlay -->
+            <div id="loadingOverlay" class="overlay hidden">
+                <div class="overlay-content">
+                    <h2>📷 Initializing Camera...</h2>
+                    <p>Please allow camera access</p>
+                    <p style="font-size: 0.9rem; color: #999; margin-top: 10px;">Or switch to Touch Mode</p>
+                </div>
+            </div>
+
+            <!-- Start Overlay -->
+            <div id="startOverlay" class="overlay hidden">
+                <div class="overlay-content">
+                    <h2>Ready to Play?</h2>
+                    <button class="btn" id="startBtn" onclick="startGame()">🎮 Start Game</button>
+                </div>
+            </div>
+
+            <!-- Game Over Overlay -->
+            <div id="gameOverOverlay" class="overlay hidden">
+                <div class="overlay-content">
+                    <h2>🏆 Game Over!</h2>
+                    <p style="font-size: clamp(2rem, 6vw, 3rem); font-weight: bold; color: #667eea; margin: 20px 0;" id="finalScore">0</p>
+                    <p id="congratsMessage">Great job!</p>
+                    <button class="btn" onclick="restartGame()">🔄 Play Again</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="tips">
+            <h3>💡 Tips for Best Results</h3>
+            <ul>
+                <li><strong>Gesture Mode:</strong> Ensure good lighting for hand detection</li>
+                <li><strong>Touch Mode:</strong> Tap quickly for high scores!</li>
+                <li>Position your hand clearly in front of camera (Gesture Mode)</li>
+                <li>Move smoothly for more accurate tracking</li>
+                <li>Switch modes using the button above if one isn't working</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Game variables
+        let canvas, ctx;
+        let video, hands;
+        let gameRunning = false;
+        let score = 0;
+        let timeLeft = 60;
+        let bubbles = [];
+        let particles = [];
+        let fingerPos = { x: 0, y: 0 };
+        let handDetected = false;
+        let cameraReady = false;
+        let timerInterval, bubbleInterval, animationFrame;
+        let touchMode = false;
+        let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        // Initialize game
+        window.onload = function() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            video = document.getElementById('videoElement');
+            
+            // Set canvas size
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // Add touch events for mobile
+            canvas.addEventListener('touchstart', handleTouch, { passive: false });
+            canvas.addEventListener('touchmove', handleTouch, { passive: false });
+            canvas.addEventListener('click', handleClick);
+            
+            // Auto-enable touch mode on mobile
+            if (isMobile) {
+                touchMode = true;
+                document.getElementById('modeToggle').textContent = 'Switch to Gesture Mode';
+                document.getElementById('handStatus').textContent = '📱';
+                cameraReady = true; // Skip camera for touch mode
+            } else {
+                initCamera();
+            }
+        };
+
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            
+            // Adjust height based on screen size
+            if (window.innerWidth <= 480) {
+                canvas.height = 350;
+            } else if (window.innerWidth <= 768) {
+                canvas.height = 400;
+            } else {
+                canvas.height = 500;
+            }
+        }
+
+        function toggleMode() {
+            touchMode = !touchMode;
+            const btn = document.getElementById('modeToggle');
+            
+            if (touchMode) {
+                btn.textContent = 'Switch to Gesture Mode';
+                document.getElementById('handStatus').textContent = '📱';
+                cameraReady = true;
+                
+                // Stop camera if running
+                if (video.srcObject) {
+                    video.srcObject.getTracks().forEach(track => track.stop());
+                }
+            } else {
+                btn.textContent = 'Switch to Touch Mode';
+                document.getElementById('handStatus').textContent = '❌';
+                cameraReady = false;
+                initCamera();
+            }
+        }
+
+        function handleTouch(e) {
+            if (!touchMode || !gameRunning) return;
+            
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0] || e.changedTouches[0];
+            
+            fingerPos.x = touch.clientX - rect.left;
+            fingerPos.y = touch.clientY - rect.top;
+            
+            checkCollisions();
+        }
+
+        function handleClick(e) {
+            if (!touchMode || !gameRunning) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            fingerPos.x = e.clientX - rect.left;
+            fingerPos.y = e.clientY - rect.top;
+            
+            checkCollisions();
+        }
+
+        async function initCamera() {
+            try {
+                document.getElementById('loadingOverlay').classList.remove('hidden');
+                
+                // Initialize MediaPipe Hands
+                hands = new Hands({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                    }
+                });
+
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                hands.onResults(onResults);
+
+                // Get camera stream
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        facingMode: 'user',
+                        width: { ideal: 640 },
+                        height: { ideal: 480 }
+                    } 
+                });
+                
+                video.srcObject = stream;
+                
+                video.onloadedmetadata = () => {
+                    cameraReady = true;
+                    document.getElementById('loadingOverlay').classList.add('hidden');
+                    processVideo();
+                };
+            } catch (err) {
+                console.error('Camera error:', err);
+                document.getElementById('loadingOverlay').classList.add('hidden');
+                
+                if (confirm('Camera access denied. Would you like to use Touch Mode instead?')) {
+                    touchMode = true;
+                    document.getElementById('modeToggle').textContent = 'Switch to Gesture Mode';
+                    document.getElementById('handStatus').textContent = '📱';
+                    cameraReady = true;
+                }
+            }
+        }
+
+        async function processVideo() {
+            if (touchMode) return;
+            
+            if (video.readyState === 4) {
+                await hands.send({ image: video });
+            }
+            requestAnimationFrame(processVideo);
+        }
+
+        function onResults(results) {
+            if (touchMode) return;
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                const indexTip = landmarks[8];
+                
+                fingerPos.x = canvas.width - (indexTip.x * canvas.width);
+                fingerPos.y = indexTip.y * canvas.height;
+                
+                handDetected = true;
+                document.getElementById('handStatus').textContent = '✅';
+                
+                if (gameRunning) {
+                    checkCollisions();
+                }
+            } else {
+                handDetected = false;
+                document.getElementById('handStatus').textContent = '❌';
+            }
+        }
+
+        function closeInstructions() {
+            document.getElementById('instructionsOverlay').classList.add('hidden');
+            document.getElementById('startOverlay').classList.remove('hidden');
+        }
+
+        function startGame() {
+            if (!cameraReady && !touchMode) {
+                alert('Please wait for camera to initialize or switch to Touch Mode!');
+                return;
+            }
+            
+            document.getElementById('startOverlay').classList.add('hidden');
+            gameRunning = true;
+            score = 0;
+            timeLeft = 60;
+            bubbles = [];
+            particles = [];
+            
+            updateScore();
+            updateTime();
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTime();
+                
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+            
+            bubbleInterval = setInterval(spawnBubble, 800);
+            animate();
+        }
+
+        function spawnBubble() {
+            const size = Math.random() * 30 + 35;
+            const bubble = {
+                x: Math.random() * (canvas.width - 100) + 50,
+                y: Math.random() * (canvas.height - 100) + 50,
+                size: size,
+                color: `hsl(${Math.random() * 360}, 70%, 60%)`,
+                vx: (Math.random() - 0.5) * 1.5,
+                vy: (Math.random() - 0.5) * 1.5,
+                id: Date.now() + Math.random()
+            };
+            bubbles.push(bubble);
+        }
+
+        function animate() {
+            if (!gameRunning) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            bubbles = bubbles.filter(bubble => {
+                bubble.x += bubble.vx;
+                bubble.y += bubble.vy;
+                
+                if (bubble.x <= bubble.size/2 || bubble.x >= canvas.width - bubble.size/2) {
+                    bubble.vx *= -1;
+                }
+                if (bubble.y <= bubble.size/2 || bubble.y >= canvas.height - bubble.size/2) {
+                    bubble.vy *= -1;
+                }
+                
+                const gradient = ctx.createRadialGradient(
+                    bubble.x - bubble.size/4, bubble.y - bubble.size/4, 0,
+                    bubble.x, bubble.y, bubble.size/2
+                );
+                gradient.addColorStop(0, 'rgba(255,255,255,0.8)');
+                gradient.addColorStop(1, bubble.color);
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(bubble.x, bubble.y, bubble.size/2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                return true;
+            });
+            
+            particles = particles.filter(particle => {
+                particle.life--;
+                particle.x += particle.vx;
+                particle.y += particle.vy;
+                particle.vy += 0.2;
+                
+                ctx.fillStyle = particle.color;
+                ctx.globalAlpha = particle.life / 30;
+                ctx.beginPath();
+                ctx.arc(particle.x, particle.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                
+                return particle.life > 0;
+            });
+            
+            if ((handDetected && !touchMode) || touchMode) {
+                ctx.strokeStyle = touchMode ? '#764ba2' : '#667eea';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(fingerPos.x, fingerPos.y, 20, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.fillStyle = touchMode ? 'rgba(118, 75, 162, 0.3)' : 'rgba(102, 126, 234, 0.3)';
+                ctx.fill();
+            }
+            
+            animationFrame = requestAnimationFrame(animate);
+        }
+
+        function checkCollisions() {
+            bubbles = bubbles.filter(bubble => {
+                const dx = fingerPos.x - bubble.x;
+                const dy = fingerPos.y - bubble.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < bubble.size/2 + 20) {
+                    score += 10;
+                    updateScore();
+                    createParticles(bubble.x, bubble.y, bubble.color);
+                    return false;
+                }
+                return true;
+            });
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                const angle = (Math.PI * 2 * i) / 8;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * 3,
+                    vy: Math.sin(angle) * 3,
+                    color: color,
+                    life: 30
+                });
+            }
+        }
+
+        function updateScore() {
+            document.getElementById('scoreValue').textContent = score;
+        }
+
+        function updateTime() {
+            document.getElementById('timeValue').textContent = timeLeft + 's';
+        }
+
+        function endGame() {
+            gameRunning = false;
+            clearInterval(timerInterval);
+            clearInterval(bubbleInterval);
+            
+            document.getElementById('finalScore').textContent = score;
+            
+            let message = '';
+            if (score >= 200) message = 'Amazing! You\'re a bubble master! 🎉';
+            else if (score >= 150) message = 'Excellent work! 👏';
+            else if (score >= 100) message = 'Great job! 💪';
+            else message = 'Keep practicing! You\'ll get better! 🌟';
+            
+            document.getElementById('congratsMessage').textContent = message;
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+        }
+
+        function restartGame() {
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+            startGame();
+        }
+    </script>
+</body>
+</html>
